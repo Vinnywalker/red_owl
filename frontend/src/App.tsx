@@ -1364,7 +1364,7 @@ function AuthScreen({
         </h1>
         <p className="auth-description">
           {loading
-            ? 'Conectando à API local.'
+            ? (googleConfig.hosted_demo ? 'Conectando ao serviço hospedado.' : 'Conectando à API local.')
             : setupCode
               ? 'Este código é exibido uma única vez. Guarde-o fora deste computador, por exemplo em um gerenciador de senhas. Se perdê-lo depois, entre e gere outro.'
               : recovering
@@ -1463,15 +1463,17 @@ function AuthScreen({
           </form>
         ) : null}
 
-        <div className="auth-local-note">
-          <ShieldCheck size={17} />
-          <p>
-            Os casos ficam em <code>%LOCALAPPDATA%\RedOwl</code> e não são enviados
-            a serviços externos. O banco local não é criptografado pela senha do
-            aplicativo: habilite a criptografia do dispositivo e proteja cópias
-            de segurança.
-          </p>
-        </div>
+        {!googleConfig.hosted_demo && (
+          <div className="auth-local-note">
+            <ShieldCheck size={17} />
+            <p>
+              Os casos ficam em <code>%LOCALAPPDATA%\RedOwl</code> e não são enviados
+              a serviços externos. O banco local não é criptografado pela senha do
+              aplicativo: habilite a criptografia do dispositivo e proteja cópias
+              de segurança.
+            </p>
+          </div>
+        )}
       </div>
     </main>
   )
