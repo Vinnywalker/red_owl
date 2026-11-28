@@ -1395,7 +1395,7 @@ function AuthScreen({
                 <GoogleSignInButton clientId={googleConfig.google_client_id} text={mode === 'login' ? 'signin_with' : 'signup_with'} onCredential={handleGoogleCredential} />
                 {googleBusy && <small>Validando acesso…</small>}
                 {googleError && <div className="error-banner"><AlertTriangle size={16} />{googleError}</div>}
-                <div className="auth-divider"><span>ou use {mode === 'login' ? 'sua conta local' : 'cadastro local'}</span></div>
+                <div className="auth-divider"><span>ou use {mode === 'login' ? 'usuário e senha do Red Owl' : 'cadastre usuário e senha'}</span></div>
               </>
             ) : (
               <div className="google-config-note">Configure o Client ID do Google no arquivo <code>.env</code> para ativar o login com Google.</div>
