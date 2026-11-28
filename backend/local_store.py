@@ -369,6 +369,13 @@ def delete_session(token: str | None) -> None:
             db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
 
 
+def delete_account(user_id: int) -> bool:
+    """Delete an account and its dependent sessions and saved cases."""
+    with connect() as db:
+        cursor = db.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        return cursor.rowcount == 1
+
+
 def create_case(user_id: int, result: dict[str, Any]) -> dict[str, Any]:
     evidence = result["evidence"]
     case_id = secrets.token_urlsafe(18)

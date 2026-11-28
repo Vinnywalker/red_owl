@@ -651,6 +651,8 @@ function App() {
   const [savingCase, setSavingCase] = useState(false)
   const [confirmNewAnalysis, setConfirmNewAnalysis] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false)
+  const [accountDeleteNotice, setAccountDeleteNotice] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [dragging, setDragging] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -681,6 +683,7 @@ function App() {
 
   const handleAuthenticated = async () => {
     setAuthError('')
+    setAccountDeleteNotice('')
     try {
       const response = await fetch('/api/auth/status')
       if (!response.ok) throw new Error('Não foi possível verificar a sessão local.')
@@ -722,6 +725,28 @@ function App() {
   const logout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' })
     setAuthStatus({ configured: true, authenticated: false, recovery_configured: false, google_linked: false })
+    setCases([])
+    setResult(null)
+    setActiveCaseId(null)
+    setStage(0)
+    setFile(null)
+    setError('')
+    setPage('dashboard')
+  }
+
+  const deleteAccount = async () => {
+    const response = await fetch('/api/auth/account', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmation: 'EXCLUIR' }),
+    })
+    const data = await response.json()
+    if (!response.ok) throw new Error(apiErrorMessage(data.detail, 'Não foi possível excluir a conta.'))
+
+    setDeleteAccountOpen(false)
+    setAuthError('')
+    setAuthStatus({ configured: false, authenticated: false, recovery_configured: false, google_linked: false })
+    setAccountDeleteNotice('Sua conta Red Owl e os casos salvos foram excluídos.')
     setCases([])
     setResult(null)
     setActiveCaseId(null)
@@ -906,6 +931,7 @@ function App() {
       <AuthScreen
         onAuthenticated={handleAuthenticated}
         error={authError}
+        notice={accountDeleteNotice}
         googleConfig={googleConfig}
         onGoogleAuth={googleAuth}
       />
@@ -964,6 +990,9 @@ function App() {
             <span>{nav.find((n) => n.id === page)?.label}</span>
           </div>
           <div className="topbar-right">
+            <button className="logout-button delete-account-button" onClick={() => setDeleteAccountOpen(true)} title="Excluir conta" aria-label="Excluir conta">
+              <Trash2 size={15} /> <span>Excluir conta</span>
+            </button>
             <button className="logout-button" onClick={logout} title="Sair">
               <LogOut size={15} /> Sair
             </button>
@@ -1219,6 +1248,12 @@ function App() {
           onConfirm={startNewAnalysis}
         />
       )}
+      {deleteAccountOpen && (
+        <DeleteAccountModal
+          onCancel={() => setDeleteAccountOpen(false)}
+          onConfirm={deleteAccount}
+        />
+      )}
       {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
     </div>
   )
@@ -1250,12 +1285,14 @@ function AboutModal({ onClose }: { onClose: () => void }) {
 function AuthScreen({
   loading = false,
   error,
+  notice = '',
   onAuthenticated,
   googleConfig,
   onGoogleAuth,
 }: {
   loading?: boolean
   error: string
+  notice?: string
   onAuthenticated: () => Promise<void>
   googleConfig: GoogleConfig
   onGoogleAuth: (credential: string, mode: 'login' | 'register') => Promise<void>
@@ -1446,6 +1483,7 @@ function AuthScreen({
               </label>
             )}
             {(formError || error) && <div className="error-banner"><AlertTriangle size={17} /> {formError || error}</div>}
+            {notice && <div className="success-banner"><Check size={16} /> {notice}</div>}
             {formNotice && <div className="success-banner"><Check size={16} /> {formNotice}</div>}
             <button className="button primary" disabled={busy || Boolean(error)}>
               <LockKeyhole size={16} />
@@ -1495,6 +1533,54 @@ function ConfirmNewAnalysisModal({
         <div className="confirm-actions">
           <button className="button secondary" onClick={onCancel}>Cancelar</button>
           <button className="button primary" onClick={onConfirm}>Sim, iniciar nova análise</button>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function DeleteAccountModal({
+  onCancel,
+  onConfirm,
+}: {
+  onCancel: () => void
+  onConfirm: () => Promise<void>
+}) {
+  const [confirmation, setConfirmation] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const submit = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await onConfirm()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível excluir a conta.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="recovery-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delete-account-title">
+      <section className="recovery-modal confirm-modal">
+        <div className="eyebrow">EXCLUSÃO DE CONTA</div>
+        <h2 id="delete-account-title">Excluir sua conta Red Owl?</h2>
+        <p>Esta ação exclui sua conta, os casos salvos e as sessões abertas. Não pode ser desfeita. Sua conta Google permanece intacta.</p>
+        <label className="delete-confirm-label" htmlFor="delete-account-confirmation">Digite EXCLUIR para confirmar</label>
+        <input
+          id="delete-account-confirmation"
+          className="delete-confirm-input"
+          autoComplete="off"
+          value={confirmation}
+          onChange={(event) => setConfirmation(event.target.value)}
+        />
+        {error && <div className="error-banner"><AlertTriangle size={16} />{error}</div>}
+        <div className="confirm-actions">
+          <button className="button secondary" onClick={onCancel} disabled={busy}>Cancelar</button>
+          <button className="button danger-button" onClick={submit} disabled={busy || confirmation !== 'EXCLUIR'}>
+            <Trash2 size={15} /> {busy ? 'Excluindo…' : 'Excluir conta e casos'}
+          </button>
         </div>
       </section>
     </div>

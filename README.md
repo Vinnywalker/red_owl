@@ -5,6 +5,7 @@ Aplicação acadêmica de apoio à triagem de arquivos EML e JSON e de orientaç
 ## Funcionalidades implementadas
 
 - Login com Google (somente identidade básica) e conta local com senha Argon2id para compatibilidade; sessão controlada pelo backend.
+- Exclusão de conta com confirmação explícita; remove os casos salvos e encerra as sessões vinculadas.
 - Termos de Uso exibidos no cadastro; versão e data/hora do aceite são armazenadas localmente.
 - Dashboard com indicadores da análise atual e acesso aos casos salvos por conta.
 - Salvamento explícito de resultados e etapa atual por caso; o mesmo caso pode ser atualizado e a etapa alterada depois.

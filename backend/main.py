@@ -91,6 +91,10 @@ class StageUpdate(BaseModel):
     current_stage: int = Field(ge=0, le=7)
 
 
+class AccountDeletionConfirmation(BaseModel):
+    confirmation: str = Field(pattern=r"^EXCLUIR$")
+
+
 @app.on_event("startup")
 def startup() -> None:
     local_store.initialize()
@@ -270,6 +274,24 @@ def logout(
         samesite="strict",
     )
     return {"status": "logged_out"}
+
+
+@app.delete("/api/auth/account")
+def delete_account(
+    confirmation: AccountDeletionConfirmation,
+    response: Response,
+    user_id: int = Depends(require_user),
+) -> dict[str, str]:
+    if not local_store.delete_account(user_id):
+        raise HTTPException(status_code=404, detail="Conta não encontrada.")
+    response.delete_cookie(
+        key=SESSION_COOKIE,
+        path="/",
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="strict",
+    )
+    return {"status": "account_deleted"}
 
 
 @app.post("/api/analyze")
