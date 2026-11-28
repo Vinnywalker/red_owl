@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: red-owl-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: RED_OWL_DEPLOYMENT
+        value: hosted-demo
+      - key: DATABASE_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        value: 405316677594-3173p1qfnnfu88mgrdqq46ih5elcosfo.apps.googleusercontent.com

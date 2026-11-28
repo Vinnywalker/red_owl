@@ -1,0 +1,17 @@
+__pycache__/
+.pytest_cache/
+.venv/
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.pnpm-store/
+.vendor/
+/tools/
+*.tsbuildinfo
+frontend/vite.config.js
+frontend/vite.config.d.ts
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal

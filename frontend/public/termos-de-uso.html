@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b0d10" />
+    <title>Termos de Uso — Red Owl</title>
+    <style>
+      :root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#0b0d10;color:#e8eaed}
+      *{box-sizing:border-box}body{margin:0;line-height:1.65;background:radial-gradient(ellipse at 80% 0,#26202a 0,transparent 36%),#0b0d10}
+      main{width:min(850px,100%);margin:0 auto;padding:42px 24px 70px}.brand{color:#ed7b83;letter-spacing:.16em;font-size:12px;font-weight:800}
+      .eyebrow{margin-top:36px;color:#a7adb5;font-size:10px;font-weight:700;letter-spacing:.16em}h1{margin:8px 0;font-size:34px;letter-spacing:-.04em}h2{margin:30px 0 8px;color:#f0c1c3;font-size:18px}p,li{color:#b9bec6;font-size:14px}li{margin:6px 0}a{color:#f08a91}small{color:#858d97;font-size:11px}.notice{margin:20px 0;padding:14px 16px;border:1px solid #49383b;border-radius:8px;background:#171316;color:#d4c4c5;font-size:12px}
+      footer{margin-top:40px;padding-top:20px;border-top:1px solid #292e36;color:#858d97;font-size:11px}
+      @media(max-width:600px){main{padding:28px 18px 52px}h1{font-size:29px}p,li{font-size:13px}}
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">RED OWL</div>
+      <div class="eyebrow">VERSÃO 1.0 · 28/11/2026</div>
+      <h1>Termos de Uso</h1>
+      <p>Estes Termos explicam as condições para usar o Red Owl, um projeto acadêmico acessado pelo site, sem instalação no dispositivo do usuário. A ferramenta apoia a triagem de arquivos EML e JSON e a organização de etapas investigativas. Ao criar uma conta, você confirma que leu e aceita estas condições.</p>
+
+      <h2>Identificação do projeto</h2>
+      <p>Responsável pelo projeto: <strong>Vinícius Betti</strong>. Canal para dúvidas e solicitações: <a href="mailto:viniciusbettips@gmail.com">viniciusbettips@gmail.com</a>.</p>
+
+      <div class="notice">O Red Owl é uma ferramenta de apoio. Não substitui perícia, cadeia de custódia, parecer jurídico ou validação por profissional habilitado.</div>
+
+      <h2>1. Uso permitido e responsabilidade</h2>
+      <p>Use o Red Owl somente em investigações, estudos e atividades para as quais você tenha autorização e fundamento legal. Você é responsável pela origem dos materiais, pela autorização para tratá-los, pela segurança das evidências originais e pelas decisões tomadas a partir dos resultados.</p>
+      <ul>
+        <li>Não use a ferramenta para acessar contas, dispositivos ou sistemas sem autorização, perseguir pessoas, violar privacidade ou praticar atividade ilícita.</li>
+        <li>Não envie evidências a serviços externos sem autorização e sem avaliar as regras aplicáveis ao caso.</li>
+        <li>Preserve os arquivos originais e registre os procedimentos necessários à sua investigação; o Red Owl não comprova autenticidade, origem ou cadeia de custódia.</li>
+      </ul>
+
+      <h2>2. Como os dados são tratados</h2>
+      <p>O site de demonstração é hospedado no Render: o frontend React e o backend FastAPI são servidos por esse provedor, e as contas e os casos salvos ficam no PostgreSQL do Supabase. O usuário acessa pelo navegador, sem instalar a aplicação. Arquivos enviados são transmitidos ao backend por HTTPS para processamento. Assim, os dados necessários à análise e os casos salvos passam pela infraestrutura desses provedores, que também podem tratar dados técnicos de conexão, conforme suas próprias políticas.</p>
+      <ul>
+        <li>Os arquivos originais não são mantidos como casos. Durante o recebimento, podem existir temporariamente na memória ou no armazenamento temporário do computador/servidor que executa o backend; o Red Owl fecha o arquivo temporário após o processamento.</li>
+        <li>Resultados só são persistidos quando você escolhe salvar o caso. Os casos ficam no PostgreSQL do Supabase, vinculados à sua conta, e podem ser acessados ao entrar nela em outro dispositivo.</li>
+        <li>A senha da conta não criptografa os dados armazenados. Na demonstração hospedada gratuita, o projeto não configura criptografia de campos nem backups próprios; os serviços podem suspender ou limitar recursos e ficar indisponíveis.</li>
+        <li>Você pode excluir casos na lista de casos salvos. A exclusão dentro do aplicativo não apaga cópias que você tenha exportado nem backups do sistema.</li>
+      </ul>
+
+      <h2>3. Login com Google</h2>
+      <p>Se escolher o Google, o Red Owl recebe os dados básicos de identidade necessários para autenticar e associar a conta, como identificador, e-mail e nome. O aplicativo não solicita acesso à caixa de entrada, não lê mensagens e não envia arquivos, indicadores ou casos ao Google. O login depende dos serviços e termos do Google.</p>
+
+      <h2>4. Resultados e limitações</h2>
+      <p>Indicadores, datas, correlações e classificações são sugestões automatizadas que podem estar incompletas ou incorretas. Revise os dados e suas fontes antes de usá-los em relatório, decisão investigativa ou procedimento jurídico. A ferramenta não determina se um arquivo ou pessoa é malicioso e não gera laudo pericial.</p>
+      <p>Consultas OSINT e abertura de links são iniciadas manualmente pelo usuário. Ao acessar um site externo ou enviar dados a outro serviço, você passa a interagir com esse terceiro e deve observar as regras e os riscos correspondentes.</p>
+
+      <h2>5. Conta e segurança</h2>
+      <p>Mantenha suas credenciais privadas e encerre a sessão quando outras pessoas puderem usar o dispositivo. A separação por conta é aplicada pelo aplicativo; ela não substitui controles de acesso à máquina, banco de dados, backups ou console dos provedores. Contas locais dependem da senha e, para recuperação, do código de uso único exibido no cadastro.</p>
+
+      <h2>6. Disponibilidade e alterações</h2>
+      <p>O Red Owl é um protótipo acadêmico fornecido conforme os recursos implementados, sem garantia de disponibilidade contínua, precisão integral ou adequação a um procedimento específico. O projeto pode ser atualizado ou descontinuado. Limitações de responsabilidade não afastam direitos ou garantias que a legislação aplicável não permita excluir.</p>
+
+      <h2>7. Legislação</h2>
+      <p>O uso deve respeitar a legislação aplicável, incluindo a <a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm" target="_blank" rel="noopener noreferrer">Lei Geral de Proteção de Dados Pessoais (LGPD)</a> e o <a href="https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2014/lei/l12965.htm" target="_blank" rel="noopener noreferrer">Marco Civil da Internet</a>, quando aplicáveis.</p>
+
+      <footer>Para novos cadastros, a versão destes Termos e a data/hora do aceite são registradas no PostgreSQL usado pela aplicação. Versão 1.0.</footer>
+    </main>
+  </body>
+</html>

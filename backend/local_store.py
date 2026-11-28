@@ -1,0 +1,463 @@
+"""Persistence for Red Owl accounts, sessions, and saved cases."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import secrets
+import sqlite3
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError, VerifyMismatchError
+
+PASSWORDS = PasswordHasher()
+SESSION_IDLE_SECONDS = 30 * 60
+SESSION_ABSOLUTE_SECONDS = 8 * 60 * 60
+TERMS_VERSION = "1.0"
+
+
+class PostgresConnection:
+    """Small qmark-compatible adapter so local SQLite code also supports hosted Postgres."""
+
+    def __init__(self, url: str) -> None:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        self._psycopg = psycopg
+        self._connection = psycopg.connect(url, row_factory=dict_row)
+
+    def __enter__(self) -> "PostgresConnection":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> None:
+        try:
+            if exc_type is None:
+                self._connection.commit()
+            else:
+                self._connection.rollback()
+        finally:
+            self._connection.close()
+
+    def execute(self, statement: str, parameters: tuple[Any, ...] = ()) -> Any:
+        try:
+            return self._connection.execute(statement.replace("?", "%s"), parameters)
+        except self._psycopg.errors.UniqueViolation as exc:
+            raise sqlite3.IntegrityError(str(exc)) from exc
+
+
+def database_path() -> Path:
+    override = os.environ.get("RED_OWL_DATA_DIR")
+    if override:
+        directory = Path(override).expanduser()
+    elif os.environ.get("LOCALAPPDATA"):
+        directory = Path(os.environ["LOCALAPPDATA"]) / "RedOwl"
+    else:
+        directory = Path.home() / ".local" / "share" / "redowl"
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory / "redowl.sqlite3"
+
+
+def connect() -> Any:
+    database_url = os.environ.get("DATABASE_URL", "").strip()
+    if database_url:
+        if database_url.startswith("postgres://"):
+            database_url = "postgresql://" + database_url.removeprefix("postgres://")
+        if "sslmode=" not in database_url:
+            database_url += "&sslmode=require" if "?" in database_url else "?sslmode=require"
+        return PostgresConnection(database_url)
+    connection = sqlite3.connect(database_path(), timeout=10)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA journal_mode = WAL")
+    connection.execute("PRAGMA synchronous = FULL")
+    return connection
+
+
+def initialize() -> None:
+    if os.environ.get("DATABASE_URL", "").strip():
+        _initialize_postgres()
+        return
+    with connect() as db:
+        db.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY,
+                username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                password_hash TEXT NOT NULL,
+                recovery_hash TEXT,
+                google_sub TEXT UNIQUE,
+                email TEXT,
+                display_name TEXT,
+                terms_version TEXT,
+                terms_accepted_at TEXT,
+                created_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at REAL NOT NULL,
+                last_seen REAL NOT NULL,
+                expires_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS cases (
+                id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                filename TEXT NOT NULL,
+                format TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL,
+                sha256 TEXT NOT NULL,
+                processed_at_utc TEXT NOT NULL,
+                result_json TEXT NOT NULL,
+                current_stage INTEGER NOT NULL DEFAULT 0,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS cases_user_updated
+                ON cases(user_id, updated_at DESC);
+            """
+        )
+        user_columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
+        if "recovery_hash" not in user_columns:
+            db.execute("ALTER TABLE users ADD COLUMN recovery_hash TEXT")
+        for column in ("google_sub", "email", "display_name", "terms_version", "terms_accepted_at"):
+            if column not in user_columns:
+                db.execute(f"ALTER TABLE users ADD COLUMN {column} TEXT")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub ON users(google_sub)")
+
+
+def _initialize_postgres() -> None:
+    with connect() as db:
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS users (
+                id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                recovery_hash TEXT,
+                google_sub TEXT UNIQUE,
+                email TEXT,
+                display_name TEXT,
+                terms_version TEXT,
+                terms_accepted_at TEXT,
+                created_at DOUBLE PRECISION NOT NULL
+            )"""
+        )
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_username_ci ON users (lower(username))")
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at DOUBLE PRECISION NOT NULL,
+                last_seen DOUBLE PRECISION NOT NULL,
+                expires_at DOUBLE PRECISION NOT NULL
+            )"""
+        )
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS cases (
+                id TEXT PRIMARY KEY,
+                user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                filename TEXT NOT NULL,
+                format TEXT NOT NULL,
+                size_bytes BIGINT NOT NULL,
+                sha256 TEXT NOT NULL,
+                processed_at_utc TEXT NOT NULL,
+                result_json TEXT NOT NULL,
+                current_stage INTEGER NOT NULL DEFAULT 0,
+                created_at DOUBLE PRECISION NOT NULL,
+                updated_at DOUBLE PRECISION NOT NULL
+            )"""
+        )
+        db.execute("CREATE INDEX IF NOT EXISTS cases_user_updated ON cases(user_id, updated_at DESC)")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub ON users(google_sub)")
+        for table in ("users", "sessions", "cases"):
+            db.execute(f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY")
+        db.execute(
+            "REVOKE ALL PRIVILEGES ON TABLE public.users, public.sessions, public.cases "
+            "FROM anon, authenticated, service_role"
+        )
+        db.execute(
+            "REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public "
+            "FROM anon, authenticated, service_role"
+        )
+
+
+def has_account() -> bool:
+    with connect() as db:
+        return db.execute("SELECT 1 FROM users LIMIT 1").fetchone() is not None
+
+
+def has_local_account() -> bool:
+    with connect() as db:
+        return db.execute("SELECT 1 FROM users WHERE google_sub IS NULL LIMIT 1").fetchone() is not None
+
+
+def google_linked(user_id: int) -> bool:
+    with connect() as db:
+        row = db.execute("SELECT google_sub FROM users WHERE id = ?", (user_id,)).fetchone()
+    return bool(row and row["google_sub"])
+
+
+def create_account(username: str, password: str) -> tuple[int, str]:
+    now = time.time()
+    accepted_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    recovery_code = secrets.token_hex(16)
+    with connect() as db:
+        cursor = db.execute(
+            "INSERT INTO users(username, password_hash, recovery_hash, terms_version, terms_accepted_at, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+            (
+                username.strip(),
+                PASSWORDS.hash(password),
+                PASSWORDS.hash(recovery_code),
+                TERMS_VERSION,
+                accepted_at,
+                now,
+            ),
+        )
+        return int(cursor.fetchone()["id"]), recovery_code
+
+
+def recovery_configured(user_id: int) -> bool:
+    with connect() as db:
+        row = db.execute(
+            "SELECT recovery_hash FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+    return row is not None and row["recovery_hash"] is not None
+
+
+def rotate_recovery_code(user_id: int) -> str | None:
+    recovery_code = secrets.token_hex(16)
+    recovery_hash = PASSWORDS.hash(recovery_code)
+    with connect() as db:
+        cursor = db.execute(
+            "UPDATE users SET recovery_hash = ? WHERE id = ?",
+            (recovery_hash, user_id),
+        )
+        if cursor.rowcount != 1:
+            return None
+    return recovery_code
+
+
+def recover_account(username: str, recovery_code: str, new_password: str) -> bool:
+    with connect() as db:
+        row = db.execute(
+            "SELECT id, recovery_hash FROM users WHERE lower(username) = lower(?)",
+            (username.strip(),),
+        ).fetchone()
+    if row is None or row["recovery_hash"] is None:
+        return False
+    try:
+        if not PASSWORDS.verify(row["recovery_hash"], recovery_code.strip().lower()):
+            return False
+    except (VerifyMismatchError, VerificationError):
+        return False
+
+    with connect() as db:
+        cursor = db.execute(
+            "UPDATE users SET password_hash = ?, recovery_hash = NULL WHERE id = ? AND recovery_hash = ?",
+            (PASSWORDS.hash(new_password), row["id"], row["recovery_hash"]),
+        )
+        if cursor.rowcount != 1:
+            return False
+        db.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
+    return True
+
+
+def authenticate(username: str, password: str) -> int | None:
+    with connect() as db:
+        row = db.execute(
+            "SELECT id, password_hash FROM users WHERE lower(username) = lower(?)",
+            (username.strip(),),
+        ).fetchone()
+    if row is None:
+        return None
+    try:
+        if PASSWORDS.verify(row["password_hash"], password):
+            if PASSWORDS.check_needs_rehash(row["password_hash"]):
+                with connect() as db:
+                    db.execute(
+                        "UPDATE users SET password_hash = ? WHERE id = ?",
+                        (PASSWORDS.hash(password), row["id"]),
+                    )
+            return int(row["id"])
+    except (VerifyMismatchError, VerificationError):
+        return None
+    return None
+
+
+def google_login_account(subject: str, email: str, display_name: str) -> int | None:
+    """Find an existing account by Google's stable subject ID, never by email."""
+    with connect() as db:
+        row = db.execute("SELECT id FROM users WHERE google_sub = ?", (subject,)).fetchone()
+        if row:
+            db.execute(
+                "UPDATE users SET email = ?, display_name = ? WHERE id = ?",
+                (email, display_name, row["id"]),
+            )
+            return int(row["id"])
+    return None
+
+
+def create_google_account(subject: str, email: str, display_name: str) -> int:
+    """Create a new account using Google's stable subject ID."""
+    username = "google-" + hashlib.sha256(subject.encode()).hexdigest()[:24]
+    password_hash = PASSWORDS.hash(secrets.token_urlsafe(48))
+    accepted_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with connect() as db:
+        cursor = db.execute(
+            "INSERT INTO users(username, password_hash, google_sub, email, display_name, terms_version, terms_accepted_at, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            (username, password_hash, subject, email, display_name, TERMS_VERSION, accepted_at, time.time()),
+        )
+        return int(cursor.fetchone()["id"])
+
+
+def link_google_account(user_id: int, subject: str, email: str, display_name: str) -> bool:
+    with connect() as db:
+        owner = db.execute("SELECT id FROM users WHERE google_sub = ?", (subject,)).fetchone()
+        if owner and int(owner["id"]) != user_id:
+            return False
+        cursor = db.execute(
+            "UPDATE users SET google_sub = ?, email = ?, display_name = ? WHERE id = ?",
+            (subject, email, display_name, user_id),
+        )
+        return cursor.rowcount == 1
+
+
+def create_session(user_id: int) -> tuple[str, int]:
+    token = secrets.token_urlsafe(32)
+    now = time.time()
+    expires = now + SESSION_ABSOLUTE_SECONDS
+    with connect() as db:
+        db.execute(
+            "INSERT INTO sessions(token_hash, user_id, created_at, last_seen, expires_at) VALUES (?, ?, ?, ?, ?)",
+            (hashlib.sha256(token.encode()).hexdigest(), user_id, now, now, expires),
+        )
+    return token, SESSION_ABSOLUTE_SECONDS
+
+
+def session_user(token: str | None) -> int | None:
+    if not token:
+        return None
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    now = time.time()
+    with connect() as db:
+        row = db.execute(
+            "SELECT user_id, last_seen, expires_at FROM sessions WHERE token_hash = ?",
+            (token_hash,),
+        ).fetchone()
+        if row is None:
+            return None
+        if now >= row["expires_at"] or now - row["last_seen"] >= SESSION_IDLE_SECONDS:
+            db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+            return None
+        db.execute(
+            "UPDATE sessions SET last_seen = ? WHERE token_hash = ?",
+            (now, token_hash),
+        )
+        return int(row["user_id"])
+
+
+def delete_session(token: str | None) -> None:
+    if token:
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        with connect() as db:
+            db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+
+
+def create_case(user_id: int, result: dict[str, Any]) -> dict[str, Any]:
+    evidence = result["evidence"]
+    case_id = secrets.token_urlsafe(18)
+    now = time.time()
+    with connect() as db:
+        db.execute(
+            """INSERT INTO cases
+               (id, user_id, filename, format, size_bytes, sha256,
+                processed_at_utc, result_json, current_stage, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)""",
+            (
+                case_id,
+                user_id,
+                evidence["filename"],
+                evidence["format"],
+                evidence["size_bytes"],
+                evidence["sha256"],
+                evidence["processed_at_utc"],
+                json.dumps(result, ensure_ascii=False, separators=(",", ":")),
+                now,
+                now,
+            ),
+        )
+    return get_case(user_id, case_id)  # type: ignore[return-value]
+
+
+def list_cases(user_id: int) -> list[dict[str, Any]]:
+    with connect() as db:
+        rows = db.execute(
+            """SELECT id, filename, format, size_bytes, sha256,
+                      processed_at_utc, current_stage, created_at, updated_at
+               FROM cases WHERE user_id = ? ORDER BY updated_at DESC""",
+            (user_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def get_case(user_id: int, case_id: str) -> dict[str, Any] | None:
+    with connect() as db:
+        row = db.execute(
+            "SELECT * FROM cases WHERE id = ? AND user_id = ?",
+            (case_id, user_id),
+        ).fetchone()
+    if row is None:
+        return None
+    item = dict(row)
+    item["result"] = json.loads(item.pop("result_json"))
+    return item
+
+
+def update_case_stage(user_id: int, case_id: str, stage: int) -> bool:
+    with connect() as db:
+        cursor = db.execute(
+            "UPDATE cases SET current_stage = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+            (stage, time.time(), case_id, user_id),
+        )
+        return cursor.rowcount == 1
+
+
+def overwrite_case(
+    user_id: int, case_id: str, result: dict[str, Any], stage: int
+) -> dict[str, Any] | None:
+    evidence = result["evidence"]
+    with connect() as db:
+        cursor = db.execute(
+            """UPDATE cases SET filename = ?, format = ?, size_bytes = ?, sha256 = ?,
+                      processed_at_utc = ?, result_json = ?, current_stage = ?, updated_at = ?
+               WHERE id = ? AND user_id = ?""",
+            (
+                evidence["filename"],
+                evidence["format"],
+                evidence["size_bytes"],
+                evidence["sha256"],
+                evidence["processed_at_utc"],
+                json.dumps(result, ensure_ascii=False, separators=(",", ":")),
+                stage,
+                time.time(),
+                case_id,
+                user_id,
+            ),
+        )
+        if cursor.rowcount != 1:
+            return None
+    return get_case(user_id, case_id)
+
+
+def delete_case(user_id: int, case_id: str) -> bool:
+    with connect() as db:
+        cursor = db.execute(
+            "DELETE FROM cases WHERE id = ? AND user_id = ?", (case_id, user_id)
+        )
+        return cursor.rowcount == 1
