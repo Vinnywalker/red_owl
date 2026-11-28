@@ -1370,8 +1370,8 @@ function AuthScreen({
               : recovering
                 ? 'Use o código de recuperação atual. Ele só pode ser usado uma vez; depois do login, gere outro para manter a recuperação ativa.'
                 : mode === 'login'
-                  ? 'Entre com sua conta Google ou com seu usuário e senha locais.'
-                  : 'Crie uma conta Google ou local. Cada conta mantém seus próprios casos.'}
+                  ? 'Entre com sua conta Google ou com seu usuário e senha do Red Owl.'
+                  : 'Crie uma conta com Google ou cadastre usuário e senha. Cada conta mantém seus próprios casos.'}
         </p>
 
         {!loading && !setupCode && !recovering && (
